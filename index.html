@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>洗濯物乾燥指数 - 7日間環境モニタリングアーカイブ</title>
+  <!-- Plotly.js & PapaParse -->
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <style>
+    body { font-family: sans-serif; margin: 20px; background-color: #f9f9f9; }
+    h1 { text-align: center; color: #333; margin-bottom: 5px; }
+    #status { text-align: center; color: #666; font-size: 0.9em; margin-bottom: 15px; }
+    #chart { width: 100%; height: 85vh; margin: 0 auto; }
+  </style>
+</head>
+<body>
+
+  <h1>環境データ・においセンサ 1週間長期モニタリング</h1>
+  <div id="status">自動更新中 (全期間ログ表示 / 10秒周期更新)</div>
+  <div id="chart"></div>
+
+  <script>
+    function loadAndRenderChart() {
+      const url = "sensor_data.csv?t=" + new Date().getTime();
+
+      fetch(url, { cache: "no-store" })
+        .then(response => response.text())
+        .then(csvText => {
+          Papa.parse(csvText, {
+            header: true,
+            skipEmptyLines: true,
+            complete: function(results) {
+              const data = results.data;
+              if (!data || data.length === 0) return;
+
+              // 全期間のデータを抽出（スライス制限を解除）
+              const timestamps = data.map(row => row.timestamp);
+              const odor = data.map(row => parseFloat(row.odor));
+              const temp = data.map(row => parseFloat(row.temp));
+              const humidity = data.map(row => parseFloat(row.humidity));
+              const pressure = data.map(row => parseFloat(row.pressure));
+
+              // 描画パフォーマンス向上のため、大量データ時はマーカーを非表示にして線のみ(lines)にする
+              const traceOdor = { x: timestamps, y: odor, name: 'におい (TGS2450)', type: 'scatter', mode: 'lines', line: { color: '#8c564b', width: 1.5 }, xaxis: 'x', yaxis: 'y' };
+              const traceTemp = { x: timestamps, y: temp, name: '気温 (°C)', type: 'scatter', mode: 'lines', line: { color: '#d62728', width: 1.5 }, xaxis: 'x', yaxis: 'y2' };
+              const traceHum = { x: timestamps, y: humidity, name: '湿度 (%)', type: 'scatter', mode: 'lines', line: { color: '#1f77b4', width: 1.5 }, xaxis: 'x', yaxis: 'y3' };
+              const tracePress = { x: timestamps, y: pressure, name: '気圧 (hPa)', type: 'scatter', mode: 'lines', line: { color: '#2ca02c', width: 1.5 }, xaxis: 'x', yaxis: 'y4' };
+
+              const traces = [traceOdor, traceTemp, traceHum, tracePress];
+
+              const layout = {
+                grid: { rows: 4, columns: 1, pattern: 'coupled', roworder: 'top to bottom' },
+                title: '7日間 累積環境ログデータ',
+                xaxis: { 
+                  title: '日時 (Timestamp)', 
+                  type: 'date',
+                  autorange: true, // 常に記録開始時点から最新時点までの全範囲を自動スケール
+                  rangeslider: { visible: false } // 必要に応じて下部にレンジスライダーを追加可能
+                },
+                yaxis: { title: 'におい値', titlefont: {color: '#8c564b'} },
+                yaxis2: { title: '気温 (°C)', titlefont: {color: '#d62728'} },
+                yaxis3: { title: '湿度 (%)', titlefont: {color: '#1f77b4'} },
+                yaxis4: { title: '気圧 (hPa)', titlefont: {color: '#2ca02c'} },
+                hovermode: 'x unified',
+                showlegend: false
+              };
+
+              // 大量データ書き換え時のちらつき防止
+              Plotly.react('chart', traces, layout);
+            }
+          });
+        })
+        .catch(err => console.error("データ読み込みエラー:", err));
+    }
+
+    // 初回描画
+    loadAndRenderChart();
+    
+    // 長期運用時は毎回2秒で読み込むとPCに負荷がかかるため、10秒周期に間引き
+    setInterval(loadAndRenderChart, 10000);
+  </script>
+</body>
+</html>
